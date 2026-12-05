@@ -10,9 +10,9 @@ rust-version = "1.90"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-draco-core = { version = "=2.3.2", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
+draco-core = { version = "=2.5.1", default-features = false, features = ["decoder", "edgebreaker_valence_decode", "legacy_bitstream_decode"] }
 flate2 = "1"
-glam = "0.30"
+glam = "0.34"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tga", "bmp", "webp"] }
 rbx_binary = "3"
 rbx_dom_weak = "4"
@@ -25,9 +25,9 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
-draco-core = { version = "=2.3.2", default-features = false, features = ["encoder"] }
-base64 = "0.22"
-zstd = "0.13"
+draco-core = { version = "=2.5.1", default-features = false, features = ["encoder"] }
+base64 = "0.23"
+zstd = "0.14"
 
 [[test]]
 name = "baking"
