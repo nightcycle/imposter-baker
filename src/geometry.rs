@@ -47,8 +47,45 @@ fn faces(v: Vec<Face2>, end: Option<u32>) -> Vec<[usize; 3]> {
 }
 
 pub fn decode(bytes: &[u8]) -> Result<Geometry> {
+    let mut g = if crate::chunked::is_chunked(bytes) {
+        crate::chunked::decode(bytes)?
+    } else {
+        versioned(bytes)?
+    };
+    ensure!(
+        g.faces.iter().flatten().all(|i| *i < g.vertices.len()),
+        "mesh face index out of bounds"
+    );
+    drop_nonfinite(&mut g);
+    ensure!(
+        !g.vertices.is_empty() && !g.faces.is_empty(),
+        "mesh has no geometry"
+    );
+    Ok(g)
+}
+
+/// Studio draws a mesh that holds a few junk vertices and skips the triangles on them, so those go and the rest
+/// stays.
+fn drop_nonfinite(g: &mut Geometry) {
+    let finite = |v: &Vertex| v.position.is_finite() && v.normal.is_finite() && v.uv.is_finite();
+    if g.vertices.iter().all(finite) {
+        return;
+    }
+    let vertices = &g.vertices;
+    g.faces.retain(|f| f.iter().all(|i| finite(&vertices[*i])));
+    for v in g.vertices.iter_mut().filter(|v| !finite(v)) {
+        *v = Vertex {
+            position: Vec3::ZERO,
+            normal: Vec3::Y,
+            uv: Vec2::ZERO,
+            color: Vec4::ONE,
+        };
+    }
+}
+
+fn versioned(bytes: &[u8]) -> Result<Geometry> {
     let mesh = rbx_mesh::read_mesh_versioned(Cursor::new(bytes))?;
-    let g = match mesh {
+    Ok(match mesh {
         Mesh::V1(m) => {
             let vertices: Vec<_> = m
                 .vertices
@@ -81,22 +118,7 @@ pub fn decode(bytes: &[u8]) -> Result<Geometry> {
             vertices: m.vertices.into_iter().map(vertex).collect(),
             faces: faces(m.faces, m.lods.get(1).map(|x| x.0).filter(|x| *x > 0)),
         },
-    };
-    ensure!(
-        !g.vertices.is_empty() && !g.faces.is_empty(),
-        "mesh has no geometry"
-    );
-    ensure!(
-        g.vertices
-            .iter()
-            .all(|v| v.position.is_finite() && v.normal.is_finite() && v.uv.is_finite()),
-        "mesh has nonfinite vertex data"
-    );
-    ensure!(
-        g.faces.iter().flatten().all(|i| *i < g.vertices.len()),
-        "mesh face index out of bounds"
-    );
-    Ok(g)
+    })
 }
 
 /// Primitive geometry in a centered unit box. Flat UVs per face.

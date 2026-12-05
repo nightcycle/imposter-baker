@@ -113,11 +113,11 @@ Paths are relative to the JSON file, not the working directory.
 imposter-baker test/tree.rbxm output/tree.png --asset-map assets.json --offline
 ```
 
-Use `--cache-dir` to change the cache. Missing/inaccessible assets and unsupported mesh formats fail explicitly. The tool never replaces a missing MeshPart with a box.
+Use `--cache-dir` to change the cache. Gzip-compressed downloads, cache entries, and overrides are unpacked on read. Missing/inaccessible assets and unsupported mesh formats fail explicitly. The tool never replaces a missing MeshPart with a box.
 
 ## Supported rendering scope
 
-Supports static MeshParts with Roblox mesh formats v1–v5, file SpecialMeshes, block/sphere/cylinder Parts, WedgeParts, CornerWedgeParts, and several primitive SpecialMesh types. Reads legacy texture IDs and modern Content properties. Handles SurfaceAppearance color/normal/roughness/metalness/emissive maps and alpha modes. Skeleton meshes use their stored bind geometry.
+Supports static MeshParts with Roblox mesh formats v1–v7 (the chunked v6/v7 containers raw or Draco-compressed), file SpecialMeshes, block/sphere/cylinder Parts, WedgeParts, CornerWedgeParts, and several primitive SpecialMesh types. Reads legacy texture IDs and modern Content properties. Handles SurfaceAppearance color/normal/roughness/metalness/emissive maps and alpha modes. Skeleton meshes use their stored bind geometry.
 
 This is a standalone material capture renderer. Roblox lighting, shadows, built-in procedural material textures, MaterialVariants, skinning, particles, terrain, GUI, and post effects are not reproduced. Decals and tiled Texture instances emit warnings. Unions/negations and trusses fail with a conversion instruction. Convert unsupported geometry to MeshParts first. Source surfaces are rasterized two-sided, which is useful for foliage but can differ from Studio backface culling. There is a checked limit of 256 overlapping surfaces per sample. Extremely close views remain an approximation because the capture is orthographic.
 

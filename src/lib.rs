@@ -1,4 +1,5 @@
 pub mod assets;
+pub mod chunked;
 pub mod config;
 pub mod geometry;
 pub mod render;

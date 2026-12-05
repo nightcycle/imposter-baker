@@ -42,13 +42,15 @@ impl Assets {
 
     pub fn load(&self, content: &str) -> Result<Vec<u8>> {
         if let Some(path) = self.overrides.get(content) {
-            return fs::read(path).with_context(|| format!("asset override {}", path.display()));
+            return unpack(
+                fs::read(path).with_context(|| format!("asset override {}", path.display()))?,
+            );
         }
         let id = asset_id(content)
             .with_context(|| format!("unsupported content {content:?}; use --asset-map"))?;
         let path = self.cache.join(format!("{id}.bin"));
         if path.is_file() {
-            return Ok(fs::read(path)?);
+            return unpack(fs::read(path)?);
         }
         ensure!(
             !self.offline,
@@ -76,6 +78,7 @@ impl Assets {
             bytes.len() as u64 <= MAX_ASSET_BYTES,
             "asset {id} exceeds 128 MiB"
         );
+        let bytes = unpack(bytes).with_context(|| format!("unpacking asset {id}"))?;
         if bytes.starts_with(b"{\"errors\"") || bytes.starts_with(b"<!DOCTYPE") {
             bail!("asset {id} returned an error response");
         }
@@ -83,6 +86,24 @@ impl Assets {
         fs::write(&path, &bytes)?;
         Ok(bytes)
     }
+}
+
+/// Asset delivery sends some assets gzip-compressed whatever the request accepts; no asset format starts with
+/// the gzip magic, so a file that does is unpacked.
+pub fn unpack(bytes: Vec<u8>) -> Result<Vec<u8>> {
+    if !bytes.starts_with(&[0x1f, 0x8b]) {
+        return Ok(bytes);
+    }
+    let mut out = Vec::new();
+    flate2::read::MultiGzDecoder::new(bytes.as_slice())
+        .take(MAX_ASSET_BYTES + 1)
+        .read_to_end(&mut out)
+        .context("invalid gzip data")?;
+    ensure!(
+        out.len() as u64 <= MAX_ASSET_BYTES,
+        "unpacked asset exceeds 128 MiB"
+    );
+    Ok(out)
 }
 
 pub fn asset_id(content: &str) -> Option<u64> {
@@ -107,4 +128,34 @@ pub fn asset_id(content: &str) -> Option<u64> {
             None
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn gzip_assets_are_unpacked_and_others_left_alone() {
+        let plain = b"version 2.00
+mesh"
+            .to_vec();
+        assert_eq!(unpack(plain.clone()).unwrap(), plain);
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(&plain).unwrap();
+        let packed = encoder.finish().unwrap();
+        assert!(packed.starts_with(&[0x1f, 0x8b]));
+        assert_eq!(unpack(packed.clone()).unwrap(), plain);
+        assert!(unpack(packed[..packed.len() / 2].to_vec()).is_err());
+    }
+
+    #[test]
+    fn cached_gzip_asset_is_read_unpacked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(b"payload").unwrap();
+        fs::write(dir.path().join("42.bin"), encoder.finish().unwrap()).unwrap();
+        let assets = Assets::new(dir.path().to_path_buf(), true, None).unwrap();
+        assert_eq!(assets.load("rbxassetid://42").unwrap(), b"payload");
+    }
 }
