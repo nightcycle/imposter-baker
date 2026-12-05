@@ -107,6 +107,73 @@ fn occlusion_attributes_and_raw_albedo_export() {
 }
 
 #[test]
+fn view_light_attribute_shades_only_the_color_map_by_facing() {
+    let attrs = Attributes::new().with("ViewLightStrength", 0.2);
+    let settings = Settings::from_attributes(Some(&attrs)).unwrap();
+    assert_eq!(settings.view_light_strength, 0.2);
+    assert_eq!(Settings::default().view_light_strength, 0.0);
+    for value in [-0.1, 1.1, f64::NAN, f64::INFINITY] {
+        let attrs = Attributes::new().with("ViewLightStrength", value);
+        assert!(Settings::from_attributes(Some(&attrs)).is_err());
+    }
+    assert!(
+        Settings::from_attributes(Some(&Attributes::new().with("ViewLightStrength", "wrong")))
+            .is_err()
+    );
+    let mut old = serde_json::to_value(Settings::default()).unwrap();
+    old.as_object_mut().unwrap().remove("viewLightStrength");
+    assert_eq!(
+        serde_json::from_value::<Settings>(old).unwrap(),
+        Settings::default()
+    );
+    let saved = serde_json::to_value(&settings).unwrap();
+    assert!((saved["viewLightStrength"].as_f64().unwrap() - 0.2).abs() < 1e-6);
+    assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+
+    // Shot 0 looks straight at one face of the cube, shot 1 at two faces turned 45 degrees.
+    let mut scene = cube();
+    scene.settings.pan_shot_count = 8;
+    scene.settings.ambient_occlusion_strength = 0.0;
+    let plain = [0, 1].map(|shot| render::render(&scene, shot, 4).unwrap());
+    scene.settings.view_light_strength = 1.0;
+    let lit = [0, 1].map(|shot| render::render(&scene, shot, 4).unwrap());
+    for shot in 0..2 {
+        assert_eq!(plain[shot][0], plain[shot][8], "no light: raw albedo");
+        for layer in 1..9 {
+            assert_eq!(
+                plain[shot][layer], lit[shot][layer],
+                "only the color map is lit"
+            );
+        }
+    }
+    assert_eq!(
+        lit[0][0], plain[0][0],
+        "a face toward the shot keeps its color"
+    );
+    let linear = |v: u8| {
+        let v = v as f32 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let expected = 45f32.to_radians().cos();
+    let mut opaque = 0;
+    for (before, after) in plain[1][0].pixels().zip(lit[1][0].pixels()) {
+        assert_eq!(before[3], after[3], "coverage is unchanged");
+        if before[3] == 255 {
+            opaque += 1;
+            for channel in 0..3 {
+                let ratio = linear(after[channel]) / linear(before[channel]);
+                assert!((ratio - expected).abs() < 0.04, "ratio {ratio}");
+            }
+        }
+    }
+    assert!(opaque > 100, "the turned faces fill the shot");
+}
+
+#[test]
 fn layout_and_camera_basis_contract() {
     let s = Settings::default();
     assert_eq!(s.tile_size(), 256);

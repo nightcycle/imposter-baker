@@ -46,6 +46,7 @@ Export exactly one root Model, Folder, or BasePart. Place attributes on that roo
 | `AmbientOcclusionRadiusRatio` | number | 0.08 | 0…0.5; sampling radius as a fraction of bounds diagonal |
 | `DepthNormalStrength` | number | 0 | 0…1; optional relief normals at visible depth steps, 0 preserves geometric/source normals |
 | `DepthNormalRadiusRatio` | number | 0.008 | 0…0.1; relief sampling radius as a fraction of bounds diagonal, 0 disables relief |
+| `ViewLightStrength` | number | 0 | 0…1; light from the capture camera mixed into the runtime color map, 0 bakes no light |
 
 At most 4096 shots are accepted. Raster memory estimates are checked before allocating output images. The default 512 MiB budget is deliberately conservative and includes a reserve for depth overlap; use `--max-memory-mib` to increase it. Asset decoding has separate per-asset limits.
 
@@ -93,6 +94,8 @@ Legacy mesh textures replace `Part.Color`; `SpecialMesh.VertexColor` supplies th
 Legacy TextureID samples, vertex colors, and part tint are multiplied in linear space and encoded to sRGB for SurfaceAppearance export. Source SurfaceAppearance color maps retain their sRGB interpretation. This conversion keeps native texture midtones from becoming darker when moved into PBR maps.
 
 Cavity shading samples the floating-point capture depth and normals before PNG quantization. It adds local contrast around recesses and overlapping surfaces without baking a light direction. Transparent background pixels do not occlude silhouettes. The runtime `color` map combines albedo and this shading because SurfaceAppearance has no separate occlusion input. Set `AmbientOcclusionStrength = 0` to use raw color, or composite the exported `albedo` and `occlusion` maps yourself. This capture-space approximation cannot see hidden geometry or reproduce cast shadows.
+
+A flat card is lit by the engine as one surface, so every part of a color-only imposter is as bright as the part facing the viewer. Set `ViewLightStrength` to bake a light at the capture camera into the `color` map: each pixel keeps `1 - ViewLightStrength * (1 - facing)` of its color, where `facing` is how far its normal points toward the shot (1 toward it, 0 edge-on; the +B axis of the exported normal, averaged over the pixel's samples). The factor is applied in linear light with the cavity shading, before sRGB encoding, so a factor of 0.87 reads as about 0.94 of the 8-bit value. The default of 0 leaves the map exactly as before. `albedo`, `normal`, and the other maps are never lit. Leave it at 0 when the imposter is relit at runtime from its normal map.
 
 ## Asset resolution
 

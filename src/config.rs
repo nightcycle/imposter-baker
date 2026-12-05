@@ -21,6 +21,8 @@ pub struct Settings {
     pub depth_normal_strength: f32,
     #[serde(default = "default_depth_normal_radius")]
     pub depth_normal_radius_ratio: f32,
+    #[serde(default)]
+    pub view_light_strength: f32,
 }
 
 fn default_ao_strength() -> f32 {
@@ -46,6 +48,7 @@ impl Default for Settings {
             ambient_occlusion_radius_ratio: default_ao_radius(),
             depth_normal_strength: 0.0,
             depth_normal_radius_ratio: default_depth_normal_radius(),
+            view_light_strength: 0.0,
         }
     }
 }
@@ -94,6 +97,7 @@ impl Settings {
                 ),
                 ("DepthNormalStrength", &mut s.depth_normal_strength),
                 ("DepthNormalRadiusRatio", &mut s.depth_normal_radius_ratio),
+                ("ViewLightStrength", &mut s.view_light_strength),
             ] {
                 if let Some(value) = a.get(name) {
                     *target = match value {
@@ -145,6 +149,10 @@ impl Settings {
             self.ambient_occlusion_radius_ratio.is_finite()
                 && (0.0..=0.5).contains(&self.ambient_occlusion_radius_ratio),
             "AmbientOcclusionRadiusRatio must be in 0..0.5 of the bounds diagonal"
+        );
+        ensure!(
+            self.view_light_strength.is_finite() && (0.0..=1.0).contains(&self.view_light_strength),
+            "ViewLightStrength must be in 0..1"
         );
         ensure!(
             self.tilt_offset.is_finite() && (-180.0..=180.0).contains(&self.tilt_offset),

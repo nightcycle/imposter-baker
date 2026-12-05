@@ -56,8 +56,9 @@ fn linear_to_srgb(v: Vec3) -> Vec3 {
     })
 }
 
-/// Orthographic material capture, raw albedo plus optional cavity shading, normals relative
-/// to the output quad (+U right, +V down, normal toward capture camera).
+/// Orthographic material capture, raw albedo plus optional cavity shading and an optional
+/// light from the capture camera, normals relative to the output quad (+U right, +V down,
+/// normal toward capture camera).
 pub fn render(scene: &Scene, index: u32, samples: u32) -> Result<Frame> {
     ensure!(samples == 1 || samples == 4, "samples must be 1 or 4");
     let s = &scene.settings;
@@ -269,6 +270,7 @@ pub fn render(scene: &Scene, index: u32, samples: u32) -> Result<Frame> {
                 if layer == 0 {
                     rgb *= 1.0
                         - s.ambient_occlusion_strength * (1.0 - occlusion[(y * n + x) as usize]);
+                    rgb *= view_light(pixel[1], s.view_light_strength);
                     rgb = linear_to_srgb(rgb);
                 }
                 if layer == 8 {
@@ -305,6 +307,19 @@ pub fn render(scene: &Scene, index: u32, samples: u32) -> Result<Frame> {
         }
     }
     Ok(frame)
+}
+
+/// How much of its colour a pixel keeps under a light at the capture camera: all of it
+/// facing the shot, `1 - strength` edge-on. Takes the coverage-weighted encoded normal the
+/// normal layer is written from (+B toward the camera), so relief normals shade too. The
+/// sum is not renormalized: a pixel over a crease gets the mean of its surfaces' shading,
+/// not the shading of their mean normal.
+fn view_light(normal: Vec4, strength: f32) -> f32 {
+    if strength == 0.0 || normal.w <= 1e-6 {
+        return 1.0;
+    }
+    let facing = (normal.z / normal.w * 2.0 - 1.0).clamp(0.0, 1.0);
+    1.0 - strength * (1.0 - facing)
 }
 
 /// Add a finite-width bevel approximation at visible depth discontinuities.
@@ -585,6 +600,37 @@ mod tests {
         assert!(textured.x > 0.2 && plain.x > 0.2);
         assert!((textured.y - detail.y).abs() < 1e-5);
         assert_eq!(plain.y, 0.0);
+    }
+
+    #[test]
+    fn view_light_keeps_facing_surfaces_and_darkens_oblique_ones_by_strength() {
+        let encode = |normal: Vec3, coverage: f32| {
+            ((normal.normalize() * 0.5 + Vec3::splat(0.5)) * coverage).extend(coverage)
+        };
+        let facing = encode(Vec3::Z, 1.0);
+        let oblique = encode(Vec3::new(0.0, 3.0f32.sqrt(), 1.0), 1.0);
+        let edge_on = encode(Vec3::X, 1.0);
+        for normal in [facing, oblique, edge_on, Vec4::ZERO] {
+            assert_eq!(
+                view_light(normal, 0.0),
+                1.0,
+                "strength zero changes nothing"
+            );
+        }
+        assert_eq!(view_light(facing, 1.0), 1.0);
+        assert!((view_light(oblique, 1.0) - 0.5).abs() < 1e-5);
+        assert!(view_light(edge_on, 1.0).abs() < 1e-5);
+        assert!((view_light(oblique, 0.2) - 0.9).abs() < 1e-5);
+        assert!((view_light(edge_on, 0.2) - 0.8).abs() < 1e-5);
+        // Partial coverage is premultiplied; the light reads the same normal through it.
+        let half = encode(Vec3::new(0.0, 3.0f32.sqrt(), 1.0), 0.5);
+        assert!((view_light(half, 1.0) - 0.5).abs() < 1e-5);
+        assert_eq!(view_light(Vec4::ZERO, 1.0), 1.0, "background is left alone");
+        // A normal turned from the camera is as dark as an edge-on one, never darker.
+        assert!(view_light(encode(-Vec3::Z, 1.0), 1.0).abs() < 1e-5);
+        // Two faces meeting in one pixel shade as the faces do, not as a face between them.
+        let crease = encode(Vec3::new(1.0, 0.0, 1.0), 0.5) + encode(Vec3::new(-1.0, 0.0, 1.0), 0.5);
+        assert!((view_light(crease, 1.0) - 45f32.to_radians().cos()).abs() < 1e-5);
     }
 
     #[test]
