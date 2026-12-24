@@ -24,10 +24,10 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Resolve version and validate the tagged source
@@ -75,10 +75,10 @@ jobs:
             platform: macos-aarch64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.metadata.outputs.tag }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
@@ -91,7 +91,7 @@ jobs:
           TAG: ${{ needs.metadata.outputs.tag }}
           PLATFORM: ${{ matrix.platform }}
         run: python scripts/release.py package "$TAG" "$PLATFORM"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-imposter-baker-${{ matrix.platform }}
           path: dist/*.zip
@@ -101,10 +101,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.metadata.outputs.tag }}
-      - uses: CompeyDev/setup-rokit@v0.2.1
+      - uses: CompeyDev/setup-rokit@v0.2.2
         with:
           version: v1.2.0
       - uses: dtolnay/rust-toolchain@stable
@@ -116,7 +116,7 @@ jobs:
           mkdir -p test/tooling
           rojo build demo.project.json --output test/tooling/demo-base.rbxl
           cargo run --locked --example build_demo -- test/tooling/demo-base.rbxl dist/demo.rbxl
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-imposter-render
           path: dist/*
@@ -128,10 +128,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Preserve current publishing helper and check out release source
@@ -140,7 +140,7 @@ jobs:
         run: |
           cp scripts/release.py "$RUNNER_TEMP/release.py"
           git checkout --detach "refs/tags/$TAG"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: artifacts
